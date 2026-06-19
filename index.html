@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Game Hub</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f7fb;
+            color: #1f2937;
+        }
+
+        header {
+            background: #111827;
+            color: white;
+            padding: 24px;
+            text-align: center;
+        }
+
+        header h1 {
+            margin: 0 0 8px;
+        }
+
+        main {
+            max-width: 1100px;
+            margin: 24px auto;
+            padding: 0 16px;
+        }
+
+        section {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+
+        input, textarea, button {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 10px;
+            border: 1px solid #d1d5db;
+            font-size: 15px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .danger {
+            background: #dc2626;
+        }
+
+        .danger:hover {
+            background: #b91c1c;
+        }
+
+        .success {
+            background: #16a34a;
+        }
+
+        .success:hover {
+            background: #15803d;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px;
+        }
+
+        .card {
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            padding: 16px;
+            background: #fafafa;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .status {
+            font-size: 14px;
+            color: #6b7280;
+        }
+
+        iframe {
+            width: 100%;
+            height: 360px;
+            border: 1px solid #d1d5db;
+            border-radius: 12px;
+            background: white;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Mini Game Hub</h1>
+        <p>간단한 미니게임을 올리고, 관리자가 승인하면 사이트에 공개됩니다.</p>
+    </header>
+
+    <main>
+        <section id="loginSection">
+            <h2>로그인</h2>
+            <p class="status">회원가입한 사용자만 로그인할 수 있습니다.</p>
+            <input id="userId" type="text" placeholder="아이디">
+            <input id="userPw" type="password" placeholder="비밀번호">
+            <button onclick="login()">로그인</button>
+            <button onclick="showSignup()">회원가입하기</button>
+        </section>
+
+        <section id="signupSection" class="hidden">
+            <h2>회원가입</h2>
+            <input id="signupId" type="text" placeholder="새 아이디">
+            <input id="signupPw" type="password" placeholder="새 비밀번호">
+            <input id="signupPwCheck" type="password" placeholder="비밀번호 확인">
+            <button class="success" onclick="signup()">가입하기</button>
+            <button onclick="showLogin()">로그인으로 돌아가기</button>
+        </section>
+
+        <section id="userSection" class="hidden">
+            <h2>미니게임 업로드</h2>
+            <p class="status">HTML 파일만 업로드할 수 있습니다. 관리자가 승인하면 공개됩니다.</p>
+            <input id="gameTitle" type="text" placeholder="게임 제목">
+            <textarea id="gameDescription" placeholder="게임 설명"></textarea>
+            <input id="gameFile" type="file" accept=".html,text/html">
+            <button onclick="uploadGame()">승인 요청 보내기</button>
+            <button class="danger" onclick="logout()">로그아웃</button>
+        </section>
+
+        <section id="adminSection" class="hidden">
+            <h2>관리자 승인 페이지</h2>
+            <p class="status">사용자가 올린 HTML 파일을 확인하고 승인 또는 거절할 수 있습니다.</p>
+            <div id="pendingGames" class="grid"></div>
+            <button class="danger" onclick="logout()">로그아웃</button>
+        </section>
+
+        <section>
+            <h2>게임 검색</h2>
+            <input id="searchInput" type="text" placeholder="게임 제목이나 설명으로 검색하세요" oninput="renderApprovedGames()">
+        </section>
+
+        <section>
+            <h2>인기 게임</h2>
+            <p class="status">플레이 수가 많은 게임이 먼저 표시됩니다.</p>
+            <div id="popularGames" class="grid"></div>
+        </section>
+
+        <section>
+            <h2>공개된 미니게임</h2>
+            <div id="approvedGames" class="grid"></div>
+        </section>
+
+        <section id="previewSection" class="hidden">
+            <h2>게임 미리보기</h2>
+        <iframe id="gamePreview" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"></iframe>        </section>
+    </main>
+
+    <script>
+        const API_URL = "";
+        let currentUser = localStorage.getItem("currentUser") || null;
+
+        function showSignup() {
+            document.getElementById("loginSection").classList.add("hidden");
+            document.getElementById("signupSection").classList.remove("hidden");
+        }
+
+        function showLogin() {
+            document.getElementById("signupSection").classList.add("hidden");
+            document.getElementById("loginSection").classList.remove("hidden");
+        }
+
+        async function signup() {
+            const id = document.getElementById("signupId").value.trim();
+            const pw = document.getElementById("signupPw").value.trim();
+            const pwCheck = document.getElementById("signupPwCheck").value.trim();
+
+            if (!id || !pw || !pwCheck) {
+                alert("아이디와 비밀번호를 모두 입력하세요.");
+                return;
+            }
+
+            if (pw !== pwCheck) {
+                alert("비밀번호가 서로 다릅니다.");
+                return;
+            }
+
+            const response = await fetch(`${API_URL}/api/signup`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id, pw })
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                alert(result.message || "회원가입에 실패했습니다.");
+                return;
+            }
+
+            document.getElementById("signupId").value = "";
+            document.getElementById("signupPw").value = "";
+            document.getElementById("signupPwCheck").value = "";
+
+            alert("회원가입이 완료되었습니다. 이제 로그인하세요.");
+            showLogin();
+        }
+
+        async function login() {
+            const id = document.getElementById("userId").value.trim();
+            const pw = document.getElementById("userPw").value.trim();
+
+            if (!id || !pw) {
+                alert("아이디와 비밀번호를 입력하세요.");
+                return;
+            }
+
+            const response = await fetch(`${API_URL}/api/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id, pw })
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                alert(result.message || "로그인에 실패했습니다.");
+                return;
+            }
+
+            currentUser = result.userId;
+            localStorage.setItem("currentUser", currentUser);
+            document.getElementById("userId").value = "";
+            document.getElementById("userPw").value = "";
+            render();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem("currentUser");
+            document.getElementById("previewSection").classList.add("hidden");
+            document.getElementById("gamePreview").srcdoc = "";
+            render();
+        }
+
+        async function uploadGame() {
+            const title = document.getElementById("gameTitle").value.trim();
+            const description = document.getElementById("gameDescription").value.trim();
+            const fileInput = document.getElementById("gameFile");
+            const file = fileInput.files[0];
+
+            if (!currentUser) {
+                alert("로그인 후 업로드할 수 있습니다.");
+                return;
+            }
+
+            if (!title || !description || !file) {
+                alert("제목, 설명, HTML 파일을 모두 입력하세요.");
+                return;
+            }
+
+            if (!file.name.endsWith(".html")) {
+                alert("HTML 파일만 업로드할 수 있습니다.");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("title", title);
+            formData.append("description", description);
+            formData.append("uploader", currentUser);
+            formData.append("gameFile", file);
+
+            const response = await fetch(`${API_URL}/api/games`, {
+                method: "POST",
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                alert(result.message || "업로드에 실패했습니다.");
+                return;
+            }
+
+            document.getElementById("gameTitle").value = "";
+            document.getElementById("gameDescription").value = "";
+            fileInput.value = "";
+            alert("관리자 승인 요청이 완료되었습니다.");
+            render();
+        }
+
+        async function approveGame(id) {
+            const response = await fetch(`${API_URL}/api/games/${id}/approve`, {
+                method: "PATCH"
+            });
+
+            if (!response.ok) {
+                alert("승인 처리에 실패했습니다.");
+                return;
+            }
+
+            render();
+        }
+
+        async function rejectGame(id) {
+            const response = await fetch(`${API_URL}/api/games/${id}`, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                alert("거절 처리에 실패했습니다.");
+                return;
+            }
+
+            render();
+        }
+
+        async function previewGame(id) {
+            const response = await fetch(`${API_URL}/api/games/${id}/play`, {
+                method: "PATCH"
+            });
+            const game = await response.json();
+
+            if (!response.ok) {
+                alert(game.message || "게임을 불러올 수 없습니다.");
+                return;
+            }
+
+            document.getElementById("previewSection").classList.remove("hidden");
+            document.getElementById("gamePreview").srcdoc = game.html;
+            renderPopularGames();
+            renderApprovedGames();
+            window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+        }
+
+        async function renderPendingGames() {
+            const pendingGames = document.getElementById("pendingGames");
+            if (!pendingGames) return;
+
+            if (currentUser !== "admin") {
+                pendingGames.innerHTML = "";
+                return;
+            }
+
+            const response = await fetch(`${API_URL}/api/games?status=pending`);
+            const pending = await response.json();
+
+            if (!Array.isArray(pending) || pending.length === 0) {
+                pendingGames.innerHTML = "<p class='status'>승인 대기 중인 게임이 없습니다.</p>";
+                return;
+            }
+
+            pendingGames.innerHTML = pending.map(game => `
+                <div class="card">
+                    <h3>${game.title}</h3>
+                    <p>${game.description}</p>
+                    <p class="status">업로더: ${game.uploader}</p>
+                    <p class="status">파일명: ${game.fileName}</p>
+                    <button onclick="previewGame('${game._id}')">파일 보기</button>
+                    <button class="success" onclick="approveGame('${game._id}')">승인하기</button>
+                    <button class="danger" onclick="rejectGame('${game._id}')">거절하기</button>
+                </div>
+            `).join("");
+        }
+
+        async function renderPopularGames() {
+            const popularGames = document.getElementById("popularGames");
+            const response = await fetch(`${API_URL}/api/games/popular`);
+            const popular = await response.json();
+
+            if (!Array.isArray(popular) || popular.length === 0) {
+                popularGames.innerHTML = "<p class='status'>아직 인기 게임이 없습니다.</p>";
+                return;
+            }
+
+            popularGames.innerHTML = popular.map(game => `
+                <div class="card">
+                    <h3>${game.title}</h3>
+                    <p>${game.description}</p>
+                    <p class="status">제작자: ${game.uploader}</p>
+                    <p class="status">플레이 수: ${game.playCount || 0}</p>
+                    <button onclick="previewGame('${game._id}')">게임 플레이</button>
+                </div>
+            `).join("");
+        }
+
+        async function renderApprovedGames() {
+            const approvedGames = document.getElementById("approvedGames");
+            const searchInput = document.getElementById("searchInput");
+            const keyword = searchInput ? searchInput.value.trim() : "";
+
+            const response = await fetch(`${API_URL}/api/games?status=approved&search=${encodeURIComponent(keyword)}`);
+            const approved = await response.json();
+
+            if (!Array.isArray(approved) || approved.length === 0) {
+                approvedGames.innerHTML = keyword
+                    ? "<p class='status'>검색 결과가 없습니다.</p>"
+                    : "<p class='status'>아직 공개된 게임이 없습니다.</p>";
+                return;
+            }
+
+            approvedGames.innerHTML = approved.map(game => `
+                <div class="card">
+                    <h3>${game.title}</h3>
+                    <p>${game.description}</p>
+                    <p class="status">제작자: ${game.uploader}</p>
+                    <p class="status">플레이 수: ${game.playCount || 0}</p>
+                    <button onclick="previewGame('${game._id}')">게임 플레이</button>
+                </div>
+            `).join("");
+        }
+
+        function render() {
+            document.getElementById("loginSection").classList.toggle("hidden", currentUser !== null || !document.getElementById("signupSection").classList.contains("hidden"));
+
+            if (currentUser !== null) {
+                document.getElementById("signupSection").classList.add("hidden");
+            }
+
+            document.getElementById("userSection").classList.toggle("hidden", currentUser === null || currentUser === "admin");
+            document.getElementById("adminSection").classList.toggle("hidden", currentUser !== "admin");
+
+            renderPendingGames();
+            renderPopularGames();
+            renderApprovedGames();
+        }
+
+        render();
+    </script>
+</body>
+</html>
